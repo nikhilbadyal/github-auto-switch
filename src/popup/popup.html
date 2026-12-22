@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>GitHub Auto Switch</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>GitHub Auto Switch</h1>
+      <label class="toggle"><input type="checkbox" id="enabled" /> On</label>
+    </header>
+
+    <p id="no-accounts" class="note" hidden>
+      Open any github.com page while signed in, then come back here. Your accounts will be listed automatically.
+    </p>
+
+    <form id="add">
+      <label for="targets">Organizations or repos</label>
+      <textarea id="targets" rows="2" spellcheck="false" placeholder="my-company, someone/one-repo"></textarea>
+      <div class="row">
+        <label for="account">Open with</label>
+        <select id="account"></select>
+        <button type="submit">Add</button>
+      </div>
+      <p id="message" role="status"></p>
+    </form>
+
+    <h2>Saved</h2>
+    <ul id="rules"></ul>
+    <p id="empty" class="note" hidden>
+      Nothing yet. When a page 404s, the account that can open it is found and saved here.
+    </p>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

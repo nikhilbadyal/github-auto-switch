@@ -1,0 +1,24 @@
+# Installed by `npm install`. Skip once with `git commit --no-verify`.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format and lint
+      glob: "*.{ts,js,json,css}"
+      run: npx biome check --write --no-errors-on-unmatched {staged_files}
+      stage_fixed: true
+    - name: types
+      glob: "*.ts"
+      run: npm run --silent typecheck
+
+commit-msg:
+  jobs:
+    - name: conventional commit
+      run: npx commitlint --edit {1}
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: unit tests and coverage
+      run: npm run --silent test:coverage
+    - name: unused code
+      run: npm run --silent unused

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>GitHub Auto Switch</title>
+  <rect width="128" height="128" rx="28" fill="#1f2328"/>
+  <g fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M28 48h70M80 28l20 20-20 20" stroke="#3fb950"/>
+    <path d="M100 84H30M48 64" stroke="#fff"/>
+    <path d="M48 64 28 84l20 20" stroke="#fff"/>
+  </g>
+</svg>

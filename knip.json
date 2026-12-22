@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": ["src/entries/*.ts", "scripts/*.ts", "tests/**/*.test.ts"],
+  "ignoreBinaries": ["openssl"],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+}

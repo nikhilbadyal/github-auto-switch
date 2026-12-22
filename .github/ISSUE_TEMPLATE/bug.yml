@@ -1,0 +1,20 @@
+name: Bug
+description: It switched to the wrong account, or did not switch
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out the names of private organizations and repos.
+  - type: textarea
+    id: what
+    attributes: { label: What happened, and what did you expect? }
+    validations: { required: true }
+  - type: textarea
+    id: message
+    attributes:
+      label: Messages
+      description: The message at the bottom right, and any "[GitHub Auto Switch]" line in the browser console.
+  - type: input
+    id: version
+    attributes: { label: Browser and extension version, placeholder: "Chrome 143, extension 0.1.0" }
+    validations: { required: true }
