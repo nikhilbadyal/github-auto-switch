@@ -1,6 +1,6 @@
 {
   "name": "github-auto-switch",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Opens each GitHub repo with the signed-in account that can see it, instead of a 404.",
   "license": "MIT",
