@@ -15,7 +15,7 @@ concurrency:
 jobs:
   release-please:
     name: Prepare
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: write # create the tag and the draft release
@@ -41,7 +41,7 @@ jobs:
     name: Publish
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write # upload to and publish the release
