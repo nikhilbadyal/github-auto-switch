@@ -21,9 +21,10 @@ The browser tests use temporary profiles and find installed browsers by themselv
 
 ## Pull requests
 
-Titles follow [Conventional Commits](https://www.conventionalcommits.org), because they become the changelog:
-`feat:` and `fix:` lead to a release, others do not. Every pull request gets development builds, attached to
-its CI run.
+Pull requests are rebased, so every commit lands on `main` as it is and the changelog is made from the commit
+messages. Each one follows [Conventional Commits](https://www.conventionalcommits.org): `feat:` and `fix:` lead
+to a release, others do not. Squash fix-up commits before merging. Every pull request gets development builds,
+attached to its CI run.
 
 ## Releases
 

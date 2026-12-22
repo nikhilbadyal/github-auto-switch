@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited] # edited: the title is checked too
   push:
     branches: [main]
   workflow_dispatch: # release.yml starts it for release pull requests
@@ -24,17 +23,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # every commit of the pull request, to check its message
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
       - run: npm audit signatures
-      - name: Pull request title follows Conventional Commits
+      # Pull requests are rebased onto main, so each commit becomes part of the changelog.
+      - name: Commit messages follow Conventional Commits
         if: github.event_name == 'pull_request'
         env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: printf '%s\n' "$TITLE" | npx commitlint
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: npx commitlint --from "$BASE" --to "$HEAD" --verbose
       - run: npx biome ci --reporter=github .
       - run: npm run typecheck
       - run: npm run unused

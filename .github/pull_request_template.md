@@ -5,4 +5,4 @@
 - [ ] `npm run check`
 - [ ] `npm run test:e2e`
 
-<!-- The title becomes the commit message and changelog entry: "feat: …", "fix: …", "docs: …" -->
+<!-- Every commit lands on main as it is, and its message feeds the changelog: "feat: …", "fix: …", "docs: …" -->
