@@ -16,7 +16,7 @@ concurrency:
 jobs:
   quality:
     name: Lint, types and unit tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -57,7 +57,7 @@ jobs:
 
   build:
     name: Development build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -91,7 +91,7 @@ jobs:
 
   e2e:
     name: Browser tests (${{ matrix.browser }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -114,7 +114,7 @@ jobs:
 
   workflows:
     name: Workflow security
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -129,7 +129,7 @@ jobs:
   dependencies:
     name: Dependency review
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -144,7 +144,7 @@ jobs:
     name: CI passed
     if: always()
     needs: [quality, build, e2e, workflows, dependencies]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions:
       statuses: write # see the last step
