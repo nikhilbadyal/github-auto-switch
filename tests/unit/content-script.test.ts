@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startContentScript } from '../../src/content/content-script.ts';
-import { getState, setState } from '../../src/content/tab-state.ts';
+import { setState } from '../../src/content/tab-state.ts';
 import { newAttempt } from '../../src/core/attempts.ts';
 import { navigation } from '../../src/platform/navigation.ts';
 import * as store from '../../src/platform/store.ts';
@@ -10,12 +10,17 @@ import { extension } from '../support/setup-unit.ts';
 const url = 'https://github.com/acme/api';
 const toast = () => document.getElementById('gas-toast')?.textContent ?? null;
 const isCovered = () => document.getElementById('gas-cover') !== null;
-const lastReport = () => extension.runtime.sendMessage.mock.lastCall?.[0];
+/** What the background holds for this tab. */
+const remembered = (name: string) => extension.tabState()[name] ?? null;
+const lastReport = () =>
+  extension.runtime.sendMessage.mock.calls
+    .map(([message]) => message as { type: string })
+    .findLast(({ type }) => type === 'report');
 
 let page: AbortController;
 beforeEach(() => {
   page = new AbortController();
-  extension.runtime.sendMessage.mockReset().mockResolvedValue(true);
+  extension.runtime.sendMessage.mockReset(); // back to the fake background
   vi.spyOn(navigation, 'reload').mockReturnValue();
   vi.spyOn(navigation, 'assign').mockReturnValue();
   vi.spyOn(navigation, 'replace').mockReturnValue();
@@ -44,7 +49,7 @@ describe('on a 404', () => {
     expect(isCovered()).toBe(true);
     expect(toast()).toBe('Switching to @work…');
     expect(lastReport()).toMatchObject({ login: 'work', allow: true });
-    expect(getState('attempt')).toMatchObject({ start: 'me', tried: ['me'], switches: 1 });
+    expect(remembered('attempt')).toMatchObject({ start: 'me', tried: ['me'], switches: 1 });
   });
 
   it('uses a remembered session id without asking for the list', async () => {
@@ -87,7 +92,7 @@ describe('on a 404', () => {
 
   it('shows the 404 after every account has been tried', async () => {
     showPage({ notFound: true });
-    setState('attempt', { ...newAttempt(url, 'me', Date.now()), tried: ['me', 'work'] });
+    await setState('attempt', { ...newAttempt(url, 'me', Date.now()), tried: ['me', 'work'] });
     stubGitHub();
     await load();
     expect(toast()).toContain('None of your GitHub accounts');
@@ -96,7 +101,7 @@ describe('on a 404', () => {
 
   it('stops after coming back to the first account, and stays quiet on a refresh', async () => {
     showPage({ notFound: true });
-    setState('attempt', {
+    await setState('attempt', {
       ...newAttempt(url, 'me', Date.now()),
       tried: ['me', 'work'],
       returning: true,
@@ -107,6 +112,42 @@ describe('on a 404', () => {
     expect(lastReport()).toMatchObject({ allow: true });
     await load();
     expect(github.switchedTo()).toEqual([]);
+  });
+
+  it('finishes even though github.com forgets everything when the account changes', async () => {
+    const github = stubGitHub({
+      others: { work: 2, me: 1 },
+      switches: { 1: { success: true }, 2: { success: true } },
+    });
+    for (const login of ['me', 'work', 'me', 'me']) {
+      sessionStorage.clear(); // what github.com does
+      showPage({ login, notFound: true });
+      await load();
+    }
+    expect(github.switchedTo()).toEqual([2, 1]);
+    expect(toast()).toContain('None of your GitHub accounts');
+  });
+
+  it('leaves the page alone when it cannot find out what the tab has tried', async () => {
+    showPage({ notFound: true });
+    const github = stubGitHub();
+    extension.runtime.sendMessage.mockResolvedValue(undefined);
+    await load();
+    expect(github.switchedTo()).toEqual([]);
+    expect(isCovered()).toBe(false);
+  });
+
+  it('does not reload when the switch cannot be remembered', async () => {
+    showPage({ notFound: true });
+    stubGitHub();
+    const answer = extension.runtime.sendMessage.getMockImplementation();
+    extension.runtime.sendMessage.mockImplementation(async (message) =>
+      (message as { name?: string }).name ? false : answer?.(message),
+    );
+    vi.spyOn(console, 'warn').mockReturnValue();
+    await load();
+    expect(navigation.reload).not.toHaveBeenCalled();
+    expect(toast()).toContain("Couldn't switch account automatically");
   });
 
   it('survives GitHub changing its endpoints', async () => {
@@ -123,7 +164,7 @@ describe('on a 404', () => {
 describe('on a page that works', () => {
   it('remembers the account that was found', async () => {
     showPage({ login: 'work' });
-    setState('attempt', { ...newAttempt(url, 'me', Date.now()), tried: ['me'] });
+    await setState('attempt', { ...newAttempt(url, 'me', Date.now()), tried: ['me'] });
     stubGitHub();
     await load();
     expect((await store.loadSettings()).rules).toEqual({
@@ -177,7 +218,7 @@ describe('on a page that works', () => {
     await load();
     expect(navigation.assign).not.toHaveBeenCalled();
 
-    sessionStorage.clear();
+    await setState('gaveUp', null);
     await store.setRule('acme', 'work', 'manual');
     await load();
     expect(navigation.assign).toHaveBeenCalledWith('https://idp.example/');
@@ -225,7 +266,7 @@ describe('switching by hand', () => {
 
     showPage({ url: 'https://github.com/other/repo' });
     await load();
-    expect(getState('manual')).toBeNull();
+    expect(remembered('manual')).toBeNull();
   });
 
   it('ignores other clicks, other keys and pages without an owner', async () => {
@@ -237,7 +278,7 @@ describe('switching by hand', () => {
     document.dispatchEvent(new MouseEvent('click'));
     showPage({ url: 'https://github.com/' });
     pressOn('pick', new MouseEvent('click', { bubbles: true }));
-    expect(getState('manual')).toBeNull();
+    expect(remembered('manual')).toBeNull();
   });
 });
 
@@ -282,7 +323,7 @@ describe('while the page is still loading', () => {
   });
 
   it('waits for the whole page before learning from it', async () => {
-    setState('attempt', { ...newAttempt(url, 'me', Date.now()), tried: ['me'] });
+    await setState('attempt', { ...newAttempt(url, 'me', Date.now()), tried: ['me'] });
     showPage({ login: null });
     stubGitHub();
     await load();
@@ -328,7 +369,7 @@ describe('the stepping stone', () => {
     expect(github.requests[0]?.headers).toMatchObject({ 'X-Fetch-Nonce': 'saved' });
     expect(navigation.replace).toHaveBeenCalledWith(href);
     expect(lastReport()).toEqual({ type: 'report', login: 'work', allow: true, earlyOk: true });
-    expect(getState('attempt')).toMatchObject({
+    expect(remembered('attempt')).toMatchObject({
       url: `${url}/issues?q=1`,
       start: 'me',
       switches: 1,
@@ -343,7 +384,7 @@ describe('the stepping stone', () => {
     await loadSteppingStone();
     expect(navigation.replace).toHaveBeenCalledWith(href);
     expect(lastReport()).toMatchObject({ earlyOk: false, allow: true });
-    expect(getState('attempt')).toBeNull();
+    expect(remembered('attempt')).toBeNull();
   });
 
   it('opens the page when the rule was removed in the meantime', async () => {
@@ -371,9 +412,4 @@ describe('the stepping stone', () => {
     await loading;
     expect(toast()).toContain('not responding');
   });
-});
-
-it('ignores tab state it cannot read', () => {
-  sessionStorage.setItem('gas:attempt', '{broken');
-  expect(getState('attempt')).toBeNull();
 });

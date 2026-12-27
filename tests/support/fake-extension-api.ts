@@ -34,6 +34,8 @@ function fakeRuleSet() {
 /** An in-memory stand-in for the extension APIs this project uses. */
 export function createFakeExtensionApi() {
   let stored: Record<string, unknown> = {};
+  let session: Record<string, unknown> = {};
+  let tabState: Record<string, unknown> = {};
   const dynamicRules = fakeRuleSet();
   const sessionRules = fakeRuleSet();
   const onChanged = fakeEvent<[Record<string, unknown>]>();
@@ -55,10 +57,31 @@ export function createFakeExtensionApi() {
           onChanged.emit({ [key]: undefined });
         }),
       },
+      session: {
+        get: vi.fn(async (keys: string[]) =>
+          structuredClone(
+            Object.fromEntries(keys.flatMap((k) => (k in session ? [[k, session[k]]] : []))),
+          ),
+        ),
+        set: vi.fn(async (values: Record<string, unknown>) => {
+          Object.assign(session, structuredClone(values));
+        }),
+        remove: vi.fn(async (keys: string | string[]) => {
+          for (const key of [keys].flat()) delete session[key];
+        }),
+      },
       onChanged,
     },
     runtime: {
-      sendMessage: vi.fn(async (_message: unknown): Promise<unknown> => true),
+      /** Answers a tab the way the background does: it keeps tab state and confirms the rest. */
+      sendMessage: vi.fn(async (message: unknown): Promise<unknown> => {
+        const { type, name, value } = message as { type: string; name?: string; value?: unknown };
+        if (type !== 'state') return true;
+        if (name === undefined) return structuredClone(tabState);
+        if (value == null) delete tabState[name];
+        else tabState[name] = structuredClone(value);
+        return true;
+      }),
       onMessage,
       onInstalled,
       onStartup,
@@ -74,9 +97,13 @@ export function createFakeExtensionApi() {
     },
     // Not part of the real API:
     stored: () => stored,
+    session: () => session,
+    tabState: () => tabState,
     sessionRules: sessionRules.get,
     reset() {
       stored = {};
+      session = {};
+      tabState = {};
       for (const part of [
         dynamicRules,
         sessionRules,

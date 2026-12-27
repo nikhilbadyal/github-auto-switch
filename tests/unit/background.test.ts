@@ -79,6 +79,30 @@ describe('allowing a tab', () => {
   });
 });
 
+describe('what a tab remembers', () => {
+  const gaveUp = { url: 'https://github.com/acme/api', at: 1 };
+
+  it('is kept for that tab only, until it is forgotten or the tab closes', async () => {
+    expect(await send({ type: 'state' })).toEqual({ attempt: null, manual: null, gaveUp: null });
+    expect(await send({ type: 'state', name: 'gaveUp', value: gaveUp })).toBe(true);
+    await send({ type: 'state', name: 'manual', value: { owner: 'acme' } });
+    expect(await send({ type: 'state' })).toMatchObject({ gaveUp, manual: { owner: 'acme' } });
+    expect(await send({ type: 'state' }, { tab: { id: 8 } })).toMatchObject({ gaveUp: null });
+
+    await send({ type: 'state', name: 'manual', value: null });
+    expect(await send({ type: 'state' })).toMatchObject({ gaveUp, manual: null });
+    extension.tabs.onRemoved.emit(7);
+    await idle();
+    expect(extension.session()).toEqual({});
+  });
+
+  it('refuses names it does not know and reports storage failures', async () => {
+    expect(await send({ type: 'state', name: 'other', value: 1 })).toBe(false);
+    extension.storage.session.get.mockRejectedValueOnce(new Error('no'));
+    expect(await send({ type: 'state' })).toBeUndefined();
+  });
+});
+
 describe('messages', () => {
   it.each([
     ['another kind of message', { type: 'other' }, undefined],

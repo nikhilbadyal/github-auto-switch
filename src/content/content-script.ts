@@ -10,46 +10,32 @@ import {
 } from '../core/attempts.ts';
 import { findRule, type Sessions, steppingStoneTarget } from '../core/rules.ts';
 import { parseTarget, sameLogin } from '../core/targets.ts';
-import { api } from '../platform/api.ts';
 import * as github from '../platform/github.ts';
+import { ask, type ReportMessage } from '../platform/messages.ts';
 import { navigation } from '../platform/navigation.ts';
 import * as store from '../platform/store.ts';
 import { cover, hideToast, showToast, uncover } from './page-ui.ts';
-import { getState, hasGivenUpOn, setState } from './tab-state.ts';
+import { getState, hasGivenUpOn, loadState, setState } from './tab-state.ts';
 
 const ACCOUNTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const REPORT_TIMEOUT_MS = 1500;
 const NOBODY_CAN_OPEN = 'None of your GitHub accounts can open this page.';
 
 type SwitchDecision = Extract<Decision, { type: 'switch' }>;
-
-export interface ReportMessage extends store.Report {
-  type: 'report';
-  /** Lets this tab open saved owners with another account. */
-  allow: boolean;
-}
 
 /** The address without its #fragment, which GitHub never sees. */
 const withoutHash = (href: string) => href.replace(/#.*$/, '');
 
 /** Tells the background what this tab knows. False if it did not confirm. */
 async function report(details: Omit<ReportMessage, 'type'>): Promise<boolean> {
-  const { promise: timeout, resolve } = Promise.withResolvers<boolean>();
-  const timer = setTimeout(resolve, REPORT_TIMEOUT_MS, false);
-  const message: ReportMessage = { type: 'report', ...details };
-  try {
-    return (await Promise.race([api.runtime.sendMessage(message), timeout])) === true;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  return (await ask({ type: 'report', ...details })) === true;
 }
 
-function giveUp(url: string, message: string): void {
-  setState('attempt', null);
-  setState('gaveUp', { url, at: Date.now() });
+async function giveUp(url: string, message: string): Promise<void> {
   showToast(message);
+  // If this cannot be saved, the page itself still remembers until it is left.
+  await Promise.all([setState('attempt', null), setState('gaveUp', { url, at: Date.now() })]).catch(
+    () => {},
+  );
 }
 
 /** The stepping stone: switch to the saved account, then open the page that was asked for. */
@@ -70,7 +56,8 @@ async function switchBeforeLoading(href: string): Promise<void> {
   if (ok && current) {
     // If this account gets a 404 after all, the normal search continues from here.
     const attempt = newAttempt(withoutHash(href), current, Date.now());
-    setState('attempt', { ...attempt, switches: 1 });
+    // Without it the search simply starts from this account, which also ends.
+    await setState('attempt', { ...attempt, switches: 1 }).catch(() => {});
   }
   const details = { login: ok ? login : undefined, allow: true, earlyOk: ok };
   // The tab must be allowed first, or opening the page would lead straight back here.
@@ -96,7 +83,8 @@ export function startContentScript({ signal }: { signal?: AbortSignal } = {}): v
     // Don't send anyone to an SSO page on a guess, only when their rule asks for that account.
     const signIn = prefer && sameLogin(prefer, pick.login) ? ssoUrl : undefined;
     if (!ok && !signIn) return false;
-    setState('attempt', {
+    // Must be saved before reloading, or the next page would try this account again.
+    await setState('attempt', {
       ...attempt,
       returning: pick.returning,
       switches: attempt.switches + 1,
@@ -140,16 +128,22 @@ export function startContentScript({ signal }: { signal?: AbortSignal } = {}): v
 
     if (unavailable.length > 0) {
       const names = unavailable.map((login) => `@${login}`).join(', ');
-      giveUp(page.url, `Couldn't check ${names}. Sign in to it again from GitHub's avatar menu.`);
+      await giveUp(
+        page.url,
+        `Couldn't check ${names}. Sign in to it again from GitHub's avatar menu.`,
+      );
     } else if (!page.notFound) {
-      giveUp(
+      await giveUp(
         page.url,
         `Your rule uses @${prefer}, but that account isn't signed in to GitHub here.`,
       );
     } else if (others.length > 0) {
-      giveUp(page.url, NOBODY_CAN_OPEN);
+      await giveUp(page.url, NOBODY_CAN_OPEN);
     } else {
-      giveUp(page.url, 'Only one GitHub account is signed in. Add the other from the avatar menu.');
+      await giveUp(
+        page.url,
+        'Only one GitHub account is signed in. Add the other from the avatar menu.',
+      );
     }
   }
 
@@ -157,14 +151,14 @@ export function startContentScript({ signal }: { signal?: AbortSignal } = {}): v
     if (decision.type === 'switch') {
       await performSwitch(decision, page, sessions);
     } else if (decision.type === 'learn') {
-      setState('attempt', null);
+      await setState('attempt', null);
       const { key, login } = decision.save;
       await store.setRule(key, login, 'learned');
       showToast(`Remembered: ${key} opens with @${login}`);
     } else if (decision.attempt?.returning) {
-      giveUp(page.url, NOBODY_CAN_OPEN);
+      await giveUp(page.url, NOBODY_CAN_OPEN);
     } else {
-      setState('attempt', decision.attempt);
+      await setState('attempt', decision.attempt);
     }
   }
 
@@ -178,13 +172,14 @@ export function startContentScript({ signal }: { signal?: AbortSignal } = {}): v
 
     busy = true;
     try {
-      const settings = await store.loadSettings();
-      if (!settings.enabled) return;
+      const [settings, remembers] = await Promise.all([store.loadSettings(), loadState()]);
+      // Switching without knowing what this tab has already tried could go on forever.
+      if (!settings.enabled || !remembers) return;
 
       // The user picked this account by hand on this owner's page, so leave it alone.
       const chosen = getState('manual');
-      if (chosen?.owner === target.owner) return setState('attempt', null);
-      setState('manual', null);
+      if (chosen?.owner === target.owner) return await setState('attempt', null);
+      await setState('manual', null);
       if (hasGivenUpOn(page.url)) return;
 
       const attempt: Attempt | null = getState('attempt');
@@ -193,7 +188,10 @@ export function startContentScript({ signal }: { signal?: AbortSignal } = {}): v
       if (final || decision.type === 'switch') await act(decision, page, settings.sessions);
     } catch (error) {
       console.warn('[GitHub Auto Switch]', error);
-      giveUp(page.url, "Couldn't switch account automatically. Use GitHub's avatar menu instead.");
+      await giveUp(
+        page.url,
+        "Couldn't switch account automatically. Use GitHub's avatar menu instead.",
+      );
     } finally {
       busy = false;
       if (!leaving) uncover();
@@ -228,7 +226,7 @@ export function startContentScript({ signal }: { signal?: AbortSignal } = {}): v
     if (!(event.target instanceof Element) || !event.target.closest(github.SWITCH_ITEM)) return;
     const target = parseTarget(location.href);
     if (!target) return;
-    setState('manual', { owner: target.owner });
+    void setState('manual', { owner: target.owner }).catch(() => {});
     void report({ allow: true });
   }
 

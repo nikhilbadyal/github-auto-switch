@@ -168,7 +168,12 @@ export async function startFakeGitHub() {
       });
       res.end(`<!doctype html><html><head><title>${visible ? 'Repo' : 'Page not found · GitHub'}</title>
       ${state.delay ? '<script defer src="/slow.js"></script>' : ''}
-      <meta name="fetch-nonce" content="nonce-1"><meta name="user-login" content="${state.login}"></head>
+      <meta name="fetch-nonce" content="nonce-1"><meta name="user-login" content="${state.login}">
+      <script>
+        // github.com empties the tab's sessionStorage when the signed-in account has changed.
+        if (localStorage.getItem('login') !== '${state.login}') sessionStorage.clear();
+        localStorage.setItem('login', '${state.login}');
+      </script></head>
       <body><h1>${visible ? `Hello ${state.login}` : 'Nope'}</h1>
       ${visible ? '' : '<img data-static-error-asset="404-illustration" alt="404">'}
       <a id="link" href="/acme/linked?a=1&b=2#L5">link</a>
