@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/nikhilbadyal/github-auto-switch/compare/v0.1.0...v0.1.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* stop switching back and forth on pages no account can open ([9a8f43a](https://github.com/nikhilbadyal/github-auto-switch/commit/9a8f43aeb5986cd33dbc25c65462d3e8721de313))
+
 ## 0.1.0 (2026-12-22)
 
 
